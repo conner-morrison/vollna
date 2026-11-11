@@ -289,6 +289,26 @@ def feed_html():
                           if loaded else 'the page itself did not load'))
 
 
+def save_login():
+    """After a check that read a signed-in page: keep the session on disk as signed in as the page.
+
+    Vollna renews the login in the page that uses it, so without this the session on disk goes
+    stale while watching works, and the next start (or a reopened page) finds the sign-in page.
+    A trouble here is noted, not an error: watching itself is fine."""
+    if page is None:
+        return
+    try:
+        outcome = page.save_login(state['profile'])
+    except Exception as problem:            # noqa: BLE001 - a busy or odd cookie file
+        outcome = 'skipped: %s' % problem
+    if outcome == 'saved':
+        state['loginSaved'] = time.strftime('%Y-%m-%d %H:%M')
+    state['loginSync'] = outcome
+    if outcome != state.get('loginSyncShown'):
+        state['loginSyncShown'] = outcome
+        events.changed()
+
+
 def read_feed():
     """The feed's HTML, looked at again before a logged-out page is believed.
 
@@ -346,6 +366,7 @@ def loop(extract_list, send_list):
             try:
                 handle_once(extract_list, send_list)
                 state['error'] = None
+                save_login()
             # scrape.py reports Chrome trouble (an empty render after the Mac slept, a locked
             # profile) with sys.exit, a SystemExit that "except Exception" lets through; it used to
             # end this thread silently while the panel still said "watching"
@@ -384,7 +405,7 @@ def start(url, session, profile, interval, extract_list, send_list, catch_up=Fal
         state.update({'running': True, 'url': url, 'session': session, 'profile': profile,
                       'interval': int(interval), 'error': None, 'catchUp': bool(catch_up),
                       'note': None, 'reloadAfter': max(60, int(reload_after)), 'listTop': [],
-                      'reloaded': None})
+                      'reloaded': None, 'loginSync': None})
         stop_event.clear()
         state['extract'] = list(extract_list)
         state['send'] = list(send_list)
@@ -409,7 +430,8 @@ def status():
             'extract': state.get('extract', []), 'send': state.get('send', []),
             'watching': len(state['seen']), 'handled': state['handled'][:50],
             'note': state['note'], 'last': state['last'], 'reloadAfter': state['reloadAfter'],
-            'reloaded': state['reloaded']}
+            'reloaded': state['reloaded'], 'loginSaved': state.get('loginSaved'),
+            'loginSync': state.get('loginSync')}
 
 
 def forget():

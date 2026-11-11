@@ -13,7 +13,9 @@ import json
 import os
 import select
 import shutil
+import sqlite3
 import subprocess
+import tempfile
 import time
 
 import scrape
@@ -25,6 +27,25 @@ STATE_JS = """JSON.stringify({
   password: !!document.querySelector('input[type="password"]'),
   denied: /do(?:n['’]t| not) have access to this page/i.test(document.body ? document.body.innerText : '')
 })"""
+
+
+COOKIES = os.path.join('Default', 'Cookies')
+VOLLNA_HOSTS = "(host_key = 'vollna.com' OR host_key LIKE '%.vollna.com')"
+
+
+def profile_in_use(profile):
+    """Whether a Chrome is running on this profile: Chrome links SingletonLock to host-pid."""
+    try:
+        owner = os.readlink(os.path.join(profile, 'SingletonLock'))
+    except OSError:
+        return False
+    try:
+        os.kill(int(owner.rsplit('-', 1)[1]), 0)
+    except (ValueError, IndexError, ProcessLookupError):
+        return False                    # left behind by a Chrome that is gone
+    except PermissionError:
+        pass
+    return True
 
 
 class PageGone(RuntimeError):
@@ -144,6 +165,53 @@ class LivePage:
             return None
         status, _, where = (answer or '').partition(' ')
         return not (status == '401' or '/login' in where)
+
+    def save_login(self, profile):
+        """Copy this page's Vollna cookies back into the session's profile.
+
+        Vollna renews the login (its PHPSESSID cookie) in the page that uses it, so the session on
+        disk goes stale while this page stays signed in; the next page opened from it would land on
+        the sign-in page. Call only while this page is signed in. Answers 'saved', 'unchanged', or
+        why it was skipped: a Chrome window holding the profile owns its cookie file, and would
+        write over a copy anyway.
+        """
+        if profile_in_use(profile):
+            return 'skipped: a Chrome window is open on the session'
+        source = os.path.join(self.snapshot, COOKIES)
+        target = os.path.join(profile, COOKIES)
+        if not os.path.exists(source) or not os.path.exists(target):
+            return 'skipped: no cookie file'
+        # Chrome writes cookies out every half minute or so; read a copy, never its live file
+        work = tempfile.mkdtemp(prefix='scraper-cookies-')
+        try:
+            for suffix in ('', '-journal'):
+                if os.path.exists(source + suffix):
+                    shutil.copy2(source + suffix, os.path.join(work, 'Cookies' + suffix))
+            theirs = sqlite3.connect(os.path.join(work, 'Cookies'))
+            mine = sqlite3.connect(target, timeout=5)
+            try:
+                columns = [c[1] for c in mine.execute('PRAGMA table_info(cookies)')]
+                columns = [c for c in columns if c in {c[1] for c in theirs.execute('PRAGMA table_info(cookies)')}]
+                pick = 'SELECT %s FROM cookies WHERE %s ORDER BY host_key, name, path' % (
+                    ', '.join('"%s"' % c for c in columns), VOLLNA_HOSTS)
+                fresh = theirs.execute(pick).fetchall()
+                if not any(row[columns.index('name')] == 'PHPSESSID' for row in fresh):
+                    return 'skipped: the page has no login cookie on disk yet'
+                # the cookies themselves, not when Chrome last touched them
+                same = 'SELECT host_key, name, path, encrypted_value, expires_utc FROM cookies WHERE %s ' \
+                       'ORDER BY host_key, name, path' % VOLLNA_HOSTS
+                if theirs.execute(same).fetchall() == mine.execute(same).fetchall():
+                    return 'unchanged'
+                with mine:              # one transaction: the profile never holds half a login
+                    mine.execute('DELETE FROM cookies WHERE ' + VOLLNA_HOSTS)
+                    mine.executemany('INSERT INTO cookies (%s) VALUES (%s)' % (
+                        ', '.join('"%s"' % c for c in columns), ', '.join('?' * len(columns))), fresh)
+                return 'saved'
+            finally:
+                theirs.close()
+                mine.close()
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
     def close(self):
         if self.process.poll() is None:

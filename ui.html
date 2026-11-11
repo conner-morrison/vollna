@@ -396,8 +396,10 @@
         const account = s.check && s.check.account ? ` <span class="muted">${s.check.account}</span>` : '';
         // when it was checked is part of the answer: a login seen days ago says little about now
         const checkedOn = s.check && s.check.at ? ' · checked ' + s.check.at.slice(0, 16).replace('T', ' ') : '';
+        const sync = s.watcher && s.watcher.sync && s.watcher.sync.startsWith('skipped')
+          ? ` Its login was not copied into the saved session: ${s.watcher.sync.replace('skipped: ', '')}.` : '';
         const watcher = s.watcher
-          ? `<span class="tag ${s.watcher.signedIn ? 'ready' : 'waiting'}" title="What the watcher's open page showed at its last check. It works on a copy of the session taken at Start, so it can stay signed in after the saved session is logged out (or the other way round).">watcher ${s.watcher.signedIn ? 'signed in' : 'logged out'} · ${s.watcher.at}</span>`
+          ? `<span class="tag ${s.watcher.signedIn ? 'ready' : 'waiting'}" title="What the watcher's open page showed at its last check. It works on a copy of the session, and after each check copies its login back into the saved session (not while a Chrome window is open on it).${sync}">watcher ${s.watcher.signedIn ? 'signed in' : 'logged out'} · ${s.watcher.at}${sync ? ' · not synced' : ''}</span>`
           : '';
         row.innerHTML = `<span class="name">${s.name}${account}</span>`
           + `<span class="tag ${verdictClass}" title="${s.check ? s.check.detail + ' This is the saved session, as of that check: press Check to look again.' : 'Never checked'}">saved: ${verdict}${checkedOn}</span>`
@@ -910,10 +912,11 @@
 
     function renderTelegram(data) {
       const bar = $('tgStatus');
-      bar.classList.toggle('warn', !data.source);
-      bar.textContent = !data.source ? 'Not set up: error alerts are not sent.'
+      bar.classList.toggle('warn', !data.source || !!data.waiting);
+      bar.textContent = (!data.source ? 'Not set up: alerts are kept until a bot token and chat id are saved.'
         : 'Alerts go to chat ' + data.chatId + ' with the bot token ending …' + data.tokenEnd
-          + (data.source === 'env' ? ' (from .env; saving here replaces it).' : '.');
+          + (data.source === 'env' ? ' (from .env; saving here replaces it).' : '.'))
+        + (data.waiting ? ` ${data.waiting} alert(s) waiting to be sent, retried until they go (${data.problem}).` : '');
       $('tgChat').value = data.chatId;
       $('tgToken').value = '';
       $('tgTest').disabled = !data.source;

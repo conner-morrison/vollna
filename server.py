@@ -111,11 +111,16 @@ def list_sessions():
             sessions[name] = info
         watcher = None
         if watch['session'] == name and watch['running'] and watch['checked']:
-            watcher = {'signedIn': True, 'at': watch['checked']}
+            watcher = {'signedIn': True, 'at': watch['checked'], 'sync': watch['loginSync']}
         elif watch['session'] == name and 'logged out' in (watch['error'] or ''):
             watcher = {'signedIn': False, 'at': watch['checked']}
-        out.append({'name': name, 'state': state, 'watcher': watcher,
-                    'check': info.get('check') or load_checks().get(name)})
+        check = info.get('check') or load_checks().get(name)
+        saved = watch['loginSaved'] if watch['session'] == name else None
+        # the watcher wrote its signed-in login to disk after the last check: that is the newer answer
+        if saved and (not check or saved > (check.get('at') or '').replace('T', ' ')[:16]):
+            check = dict(check or {}, name=name, ok=True, status='logged-in', at=saved.replace(' ', 'T'),
+                         detail="The watcher's signed-in login was copied into this session.")
+        out.append({'name': name, 'state': state, 'watcher': watcher, 'check': check})
     return out
 
 
@@ -554,7 +559,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(notify.summary())
 
             if self.path == '/api/telegram/test':
-                result = notify.telegram('Test message: alerts from this project will arrive here.')
+                # one try and the plain answer: a test is about whether it works right now
+                result = notify.telegram('Test message: alerts from this project will arrive here.', keep=False)
                 if result != 'sent':
                     return self.send_json({'error': 'Test ' + result}, 400)
                 return self.send_json({'ok': True})
