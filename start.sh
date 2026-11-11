@@ -5,7 +5,7 @@
 set -e
 DATA_DIR="${DATA_DIR:-/data}"
 mkdir -p "$DATA_DIR/profiles" "$DATA_DIR/out" "$DATA_DIR/pages"
-for item in profiles out pages chrome-profile state.json telegram.json reports.json handled.json logged-out.html; do
+for item in profiles out pages chrome-profile state.json telegram.json alerts-queue.json reports.json handled.json logged-out.html; do
     rm -rf "/app/$item"
     ln -s "$DATA_DIR/$item" "/app/$item"
 done

@@ -17,6 +17,8 @@ reports.json
 state.json
 # Telegram bot token and chat id saved on the Profile tab: the token is the bot's password.
 telegram.json
+# Telegram alerts not sent yet, retried until they go.
+alerts-queue.json
 handled.json
 logged-out.html
 

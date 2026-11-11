@@ -175,14 +175,18 @@ $('newSend').onclick = attempt(async () => {
 
 // ---------------------------------------------------------------- Profile
 
-function renderProfile(settings) {
+function renderProfile(settings, alertQueue = []) {
   if (document.activeElement !== $('projectName')) $('projectName').value = settings.projectName || '';
   const set = settings.telegramToken && settings.telegramChat;
   const bar = $('tgStatus');
   bar.className = 'status-bar ' + (set ? '' : 'warn');
   bar.textContent = set
     ? `Alerts go to chat ${settings.telegramChat} with the bot token ending …${settings.telegramToken.slice(-4)}.`
-    : 'Not set up: alerts are not sent.';
+    : 'Not set up: alerts are kept until a bot token and chat id are saved.';
+  if (alertQueue.length) {
+    bar.className = 'status-bar warn';
+    bar.textContent += ` ${alertQueue.length} alert(s) waiting to be sent, retried every minute until they go (${alertQueue[0].problem}).`;
+  }
   if (document.activeElement !== $('tgChat')) $('tgChat').value = settings.telegramChat || '';
   $('tgTest').disabled = !set;
 }
@@ -218,13 +222,13 @@ document.querySelectorAll('.tab').forEach((button) => { button.onclick = () => s
 showTab(['workplace', 'report', 'profile'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'workplace');
 
 async function render() {
-  const { settings = {}, jobs = { handled: [] }, watch = {}, link = null, relay = { threads: [] } } =
-    await chrome.storage.local.get(['settings', 'jobs', 'watch', 'link', 'relay']);
+  const { settings = {}, jobs = { handled: [] }, watch = {}, link = null, relay = { threads: [] }, alertQueue = [] } =
+    await chrome.storage.local.get(['settings', 'jobs', 'watch', 'link', 'relay', 'alertQueue']);
   renderPicks(Object.assign({ extract: ['Job title', 'Job link', 'Job description', 'Project info', 'Client info'],
     send: ['Job title', 'Job link', 'Job description'] }, settings));
   renderHandled(jobs, watch, link);
   renderReport(relay);
-  renderProfile(settings);
+  renderProfile(settings, alertQueue);
 }
 chrome.storage.onChanged.addListener(render);
 render();

@@ -24,6 +24,7 @@ const DEFAULTS = {
   settings: { projectName: 'vollna-scraper', telegramToken: '', telegramChat: '',
     extract: DEFAULT_EXTRACT, send: DEFAULT_SEND, interval: 120, reloadAfter: 1800 },
   link: null,                  // {tabId, url, title, at}
+  alertQueue: [],              // Telegram alerts not sent yet: {text, error, first, tries, problem}
   // listTop: the top of the job list last seen; changedAt: when it last changed (or the tab was
   // reloaded); the tab is reloaded only when that is longer ago than settings.reloadAfter
   watch: { running: false, checked: null, error: null, note: null, catchUp: null, listTop: [],
@@ -66,21 +67,70 @@ function isVollna(url) {
 
 // Send text to the configured chat. Returns 'sent' or why not; never throws. An error alert gets a
 // red cross before the project name, so it stands out in the chat at a glance.
-async function telegram(text, error = false) {
+// One try: null when sent, else why not.
+async function postTelegram(text, error) {
   const { telegramToken: token, telegramChat: chat, projectName } = await load('settings');
-  if (!token || !chat) return 'not sent: save a Telegram bot token and chat id on the Profile tab';
-  const message = `${error ? '❌ ' : ''}<b>${escapeHtml(projectName || 'vollna-scraper')}</b>\n${escapeHtml(String(text).slice(0, 3900))}`;
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat, text: message, parse_mode: 'HTML', disable_web_page_preview: true }),
-    });
-    const answer = await response.json().catch(() => ({}));
-    if (!response.ok) return `not sent: Telegram answered ${response.status}: ${String(answer.description || '').slice(0, 150)}`;
-    return answer.ok ? 'sent' : 'not sent: ' + JSON.stringify(answer).slice(0, 150);
-  } catch (problem) {
-    return 'not sent: Telegram unreachable: ' + problem.message;
+  if (!token || !chat) return 'no Telegram bot token and chat id saved on the Profile tab';
+  const name = projectName || 'vollna-scraper';
+  const bodies = [
+    { chat_id: chat, text: `${error ? '❌ ' : ''}<b>${escapeHtml(name)}</b>\n${escapeHtml(String(text).slice(0, 3900))}`,
+      parse_mode: 'HTML', disable_web_page_preview: true },
+    // Telegram refused the formatting: the words matter more than the bold
+    { chat_id: chat, text: `${error ? '❌ ' : ''}${name}\n${String(text).slice(0, 3900)}`, disable_web_page_preview: true },
+  ];
+  for (const [index, body] of bodies.entries()) {
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const answer = await response.json().catch(() => ({}));
+      if (response.ok && answer.ok) return null;
+      const detail = String(answer.description || '');
+      if (index === 0 && response.status === 400 && /parse/i.test(detail)) continue;
+      return `Telegram answered ${response.status}: ${detail.slice(0, 150)}`;
+    } catch (problem) {
+      return 'Telegram unreachable: ' + problem.message;
+    }
   }
+  return 'Telegram refused the message';
+}
+
+// An alert is never dropped: tried a few times over about 20 s, then kept in storage and sent again
+// by the 'alerts' alarm, oldest first, until Telegram takes it (keep=false, for the test button: one
+// try, the plain answer).
+async function telegram(text, error = false, keep = true) {
+  let problem;
+  for (const wait of keep ? [0, 5000, 15000] : [0]) {
+    await sleep(wait);
+    problem = await postTelegram(text, error);
+    if (!problem) return 'sent';
+  }
+  if (!keep) return 'not sent: ' + problem;
+  const queue = (await load('alertQueue')) || [];
+  queue.push({ text: String(text), error, first: now(), tries: 3, problem });
+  await save('alertQueue', queue);
+  return `not sent yet (${problem}): kept, and sent again until it goes through`;
+}
+
+let flushing = null;
+function sendQueuedAlerts() {
+  flushing = flushing || (async () => {
+    for (;;) {
+      const queue = (await load('alertQueue')) || [];
+      if (!queue.length) return;
+      const item = queue[0];
+      const text = item.text.startsWith('(Delayed') ? item.text : `(Delayed: could not be sent at ${item.first}.)\n${item.text}`;
+      const problem = await postTelegram(text, item.error);
+      const latest = (await load('alertQueue')) || [];      // telegram() may have added more meanwhile
+      if (problem) {
+        if (latest[0]) Object.assign(latest[0], { tries: (latest[0].tries || 0) + 1, problem });
+        await save('alertQueue', latest);
+        return;                          // the next alarm tries again
+      }
+      await save('alertQueue', latest.slice(1));
+    }
+  })().finally(() => { flushing = null; });
+  return flushing;
 }
 
 // ---------------------------------------------------------------- relay (reports.py)
@@ -763,11 +813,14 @@ async function stopWatching() {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'watch') check();
+  if (alarm.name === 'alerts') sendQueuedAlerts();
   if (alarm.name === 'relay') poll().catch(() => { /* shown as lastPoll going stale */ });
 });
 
 function ensureRelayAlarm() {
   chrome.alarms.get('relay', (found) => { if (!found) chrome.alarms.create('relay', { periodInMinutes: 1 }); });
+  // alerts that could not go out are sent again every minute until Telegram takes them
+  chrome.alarms.get('alerts', (found) => { if (!found) chrome.alarms.create('alerts', { periodInMinutes: 1 }); });
 }
 chrome.runtime.onInstalled.addListener(ensureRelayAlarm);
 chrome.runtime.onStartup.addListener(ensureRelayAlarm);
@@ -807,9 +860,11 @@ const handlers = {
     if (!token || !chat) throw new Error('Give both the bot token and the chat id.');
     if (!token.includes(':')) throw new Error('That does not look like a bot token (it has the form 123456:ABC...).');
     await update('settings', { telegramToken: token, telegramChat: chat });
+    sendQueuedAlerts();          // alerts held for want of a token can go now
   },
   telegramTest: async () => {
-    const result = await telegram('Test message: alerts from this extension will arrive here.');
+    // one try and the plain answer: a test is about whether it works right now
+    const result = await telegram('Test message: alerts from this extension will arrive here.', false, false);
     if (result !== 'sent') throw new Error('Test ' + result);
   },
   register: ({ url }) => register(url),

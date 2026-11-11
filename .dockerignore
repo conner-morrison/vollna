@@ -11,6 +11,7 @@ __pycache__/
 reports.json
 state.json
 telegram.json
+alerts-queue.json
 handled.json
 logged-out.html
 pages/
