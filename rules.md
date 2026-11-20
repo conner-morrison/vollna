@@ -3,12 +3,13 @@
 What this project decides about a job before anything is sent to the server. The result is one of
 **bid**, **manual check** or **skip**.
 
-Whether the job is software work at all is judged first, then client info.
+Whether the job is software work at all is judged first, then client spend and rate, then hire rate.
 
 ## Not software work
 
-A job that is plainly not software work is a **skip**, decided before its work history is looked up
-(those lookups are rate-limited by Vollna). The word lists are in `relevance.py`.
+A job that is plainly not software work is a **skip**. Every rule here is applied before the job's
+work history is looked up (those lookups are rate-limited by Vollna), and a skipped job's history is
+never looked up. The word lists are in `relevance.py`.
 
 - Anything technical keeps the job: a tech word in the title or skill tags (`WordPress`, `CRM`,
   `AI`, `Automation`, …), or a programming term in the description (`API`, `Python`, `GitHub`, …).
@@ -32,15 +33,33 @@ Two values decide it, both from the client block of a Vollna page:
 | Total spent | Average hourly rate | Result |
 |---|---|---|
 | ≥ $100K | ≥ $20/hr | **bid** |
-| ≥ $100K | < $20/hr | **manual check** |
-| < $100K | > $10/hr | **manual check** |
-| < $100K | ≤ $10/hr | **skip** |
+| ≥ $100K | $10 to under $20/hr | **manual check** |
+| ≥ $100K | < $10/hr | **skip** |
+| < $100K | ≥ $20/hr | **bid** |
+| < $100K | < $20/hr | **manual check** |
 | none (new client) | none | **bid** |
 
 A **new client** is one Vollna shows with no spend and no hourly rate at all, because the account
 is too new to have any history. Example: the client on filter 47052, registered three days before.
 
-Exactly $10/hr counts as **skip**, and exactly $20/hr with spend of $100K or more counts as **bid**.
+So $20/hr or more is a **bid** whatever the spend, and the client rules skip only a client who
+has spent $100K or more and pays under $10/hr. Exactly $20/hr counts as **bid**, and exactly
+$10/hr as **manual check**.
+
+## Hire rate
+
+Checked after the table above, on every job it did not already skip:
+
+| Hire rate | Jobs the client has posted | Result |
+|---|---|---|
+| under 16% | 5 or more | **skip** |
+| under 16% | under 5 | unchanged: too few jobs to judge by |
+| 16% or more | any | unchanged |
+| not shown | any | unchanged |
+
+Both come from the client block (`80% hire rate`, `66 jobs posted`). Exactly 16% is not under 16%,
+so it stands. The reason shown says what the result would have been, e.g.
+`hires on 3% of jobs (< 16%) over 63 posted; otherwise manual check: …`.
 
 ## Open points
 

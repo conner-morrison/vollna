@@ -5,10 +5,10 @@
 // storage.onChanged and a restarted service worker carries on where the last one stopped.
 import * as rules from './rules.js';
 
-const ITEMS = ['Job title', 'Job link', 'Job description', 'Screening Questions', 'Project info',
+const ITEMS = ['Job title', 'Job link', 'Job description', 'Screening Questions', 'Skills', 'Project info',
   'Client info', 'Work history', 'Client name'];
-const DEFAULT_EXTRACT = ['Job title', 'Job link', 'Job description', 'Project info', 'Client info'];
-const DEFAULT_SEND = ['Job title', 'Job link', 'Job description'];
+const DEFAULT_EXTRACT = ['Job title', 'Job link', 'Job description', 'Skills', 'Project info', 'Client info'];
+const DEFAULT_SEND = ['Job title', 'Job link', 'Job description', 'Skills'];
 const PROJECT_CATEGORIES = ['Time per week', 'Project period', 'Expecting level', 'Project type'];
 const CLIENT_CATEGORIES = ['Client Rank', 'Payment method verified', 'total spent', 'Hired number',
   'active job', 'Posted job', 'Hire rate', 'Opened job', 'avg hourly rate', 'total hours',
@@ -581,6 +581,7 @@ function jobText(row, decision, why, send) {
     const asked = row['Screening Questions'] || [];
     block.push('', 'Screening Questions:', ...(asked.length ? asked.map((q, n) => `  ${n + 1}. ${q}`) : ['  (none)']));
   }
+  if (send.includes('Skills')) block.push('', `Skills: ${(row.Skills || []).join(', ') || '(none)'}`);
   for (const [item, key, fields] of [['Project info', 'project', PROJECT_CATEGORIES], ['Client info', 'client', CLIENT_CATEGORIES]]) {
     if (send.includes(item)) {
       const values = row[key] || {};
@@ -704,16 +705,13 @@ async function handleOnce() {
   const handledNow = [];
   for (const row of fresh) {
     seen.add(row.projectId);
-    // decided before the work-history lookup, so a job that is plainly not software work does not
-    // spend one of the lookups Vollna rate-limits
-    const other = rules.unrelated(row['Job title'], row.skills, row['Job description']);
+    // decided before the work-history lookup, so a job that is skipped (plainly not software work,
+    // or a client the rules turn down) does not spend one of the lookups Vollna rate-limits
+    const other = rules.unrelated(row['Job title'], row.Skills, row['Job description']);
     let history = null, name = null, mentions = 0, decision, why;
-    if (other) {
-      [decision, why] = [rules.SKIP, `not software work: "${other}" and nothing technical`];
-    } else {
-      [history, name, mentions] = await extras(link.tabId, row, settings.extract);
-      [decision, why] = rules.decide(row.client);
-    }
+    if (other) [decision, why] = [rules.SKIP, `not software work: "${other}" and nothing technical`];
+    else [decision, why] = rules.decide(row.client);
+    if (decision !== rules.SKIP) [history, name, mentions] = await extras(link.tabId, row, settings.extract);
     row.history = history;
     row.clientName = name || settings.extract.includes('Client name') ? { name, mentions } : null;
     const status = await sendJob(row, decision, why, settings.send);

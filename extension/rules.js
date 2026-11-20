@@ -8,6 +8,8 @@ export const SKIP = 'skip';
 const SPEND_LIMIT = 100000;
 const HIGH_RATE = 20.0;
 const LOW_RATE = 10.0;
+const LOW_HIRE_RATE = 16.0;     // % of posted jobs that ended in a hire
+const FEW_POSTED = 5;           // fewer posted jobs than this: too few to judge a hire rate by
 
 // '$301701' or '$2 037 596' -> 301701; null when there is no figure
 export function amount(text) {
@@ -18,9 +20,25 @@ export function amount(text) {
   return Number.isNaN(value) ? null : value;
 }
 
-// [result, why] for one client block
+// [result, why] for one client block: the money rules, then the hire rate
 export function decide(client) {
   client = client || {};
+  const [result, why] = byMoney(client);
+  if (result === SKIP) return [result, why];
+  const hire = amount(client['Hire rate']);
+  const posted = amount(client['Posted job']);
+  // no hire rate or no count shown: nothing to go on, the money decision stands
+  if (hire !== null && posted !== null && hire < LOW_HIRE_RATE) {
+    if (posted >= FEW_POSTED) {
+      return [SKIP, `hires on ${hire.toFixed(0)}% of jobs (< ${LOW_HIRE_RATE.toFixed(0)}%) over ${posted.toFixed(0)} posted; otherwise ${result}: ${why}`];
+    }
+    return [result, `${why}; hire rate ${hire.toFixed(0)}% kept aside: only ${posted.toFixed(0)} job(s) posted`];
+  }
+  return [result, why];
+}
+
+// [result, why] from total spend and average hourly rate
+function byMoney(client) {
   const spent = amount(client['total spent']);
   const rate = amount(client['avg hourly rate']);
   const money = (n) => n.toFixed(0);
@@ -28,12 +46,13 @@ export function decide(client) {
   if (spent === null || rate === null) {
     return [MANUAL, `half-missing figures: spend=${client['total spent'] ?? 'None'}, rate=${client['avg hourly rate'] ?? 'None'}`];
   }
+  // $20/hr or more is a bid whatever the spend
+  if (rate >= HIGH_RATE) return [BID, `spent $${money(spent)} and pays $${rate.toFixed(2)}/hr (>= $20)`];
   if (spent >= SPEND_LIMIT) {
-    if (rate >= HIGH_RATE) return [BID, `spent $${money(spent)} (>= $100K) and pays $${rate.toFixed(2)}/hr (>= $20)`];
-    return [MANUAL, `spent $${money(spent)} (>= $100K) but pays $${rate.toFixed(2)}/hr (< $20)`];
+    if (rate < LOW_RATE) return [SKIP, `spent $${money(spent)} (>= $100K) but pays $${rate.toFixed(2)}/hr (< $10)`];
+    return [MANUAL, `spent $${money(spent)} (>= $100K) and pays $${rate.toFixed(2)}/hr ($10 to $20)`];
   }
-  if (rate <= LOW_RATE) return [SKIP, `spent $${money(spent)} (< $100K) and pays $${rate.toFixed(2)}/hr (<= $10)`];
-  return [MANUAL, `spent $${money(spent)} (< $100K) and pays $${rate.toFixed(2)}/hr (> $10)`];
+  return [MANUAL, `spent $${money(spent)} (< $100K) and pays $${rate.toFixed(2)}/hr (< $20)`];
 }
 
 // generated from relevance.py

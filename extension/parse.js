@@ -370,7 +370,8 @@ english availability really lot`.split(/\s+/));
         // the row's JSON is the only safe source on a feed: the visible "Client's questions" list
         // sits above the NEXT row's marker
         'Screening Questions': screeningQuestions(context, null),
-        skills: (context.skills || []).map(plainText),
+        // the skill tags: the rounded chips between the client's questions and the project info
+        Skills: (context.skills || []).map(plainText),
         budget: context.budgetRaw || {},
         client: parseClient(body),
         project: parseProject(body),

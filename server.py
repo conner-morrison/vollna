@@ -34,10 +34,10 @@ HOST = os.environ.get('HOST', '127.0.0.1')
 UI_PASSWORD = os.environ.get('UI_PASSWORD', '')
 
 # What can be pulled off a page, what is pulled by default, and what is sent on by default.
-ITEMS = ['Job title', 'Job link', 'Job description', 'Screening Questions', 'Project info',
+ITEMS = ['Job title', 'Job link', 'Job description', 'Screening Questions', 'Skills', 'Project info',
          'Client info', 'Work history', 'Client name']
-DEFAULT_EXTRACT = ['Job title', 'Job link', 'Job description', 'Project info', 'Client info']
-DEFAULT_SEND = ['Job title', 'Job link', 'Job description']
+DEFAULT_EXTRACT = ['Job title', 'Job link', 'Job description', 'Skills', 'Project info', 'Client info']
+DEFAULT_SEND = ['Job title', 'Job link', 'Job description', 'Skills']
 
 # name -> {"state": "ready" | "waiting", "proc": Popen or None, "url": str, "check": dict}
 sessions = {}

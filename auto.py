@@ -116,6 +116,8 @@ def job_text(row, decision, why, send_list):
         asked = row.get('Screening Questions') or []
         block += ['', 'Screening Questions:'] + (['  %d. %s' % (n, q) for n, q in enumerate(asked, 1)]
                                                  or ['  (none)'])
+    if 'Skills' in send_list:
+        block += ['', 'Skills: %s' % (', '.join(row.get('Skills') or []) or '(none)')]
     for item, key, fields in (('Project info', 'project', scrape.PROJECT_CATEGORIES),
                               ('Client info', 'client', scrape.CLIENT_CATEGORIES)):
         if item in send_list:
@@ -211,15 +213,16 @@ def handle_once(extract_list, send_list):
 
     for row in fresh:
         seen.add(row['projectId'])
-        # decided before the work-history lookup, so a job that is plainly not software work does
-        # not spend one of the lookups Vollna rate-limits
-        other = relevance.unrelated(row['Job title'], row.get('skills'), row.get('Job description'))
+        # decided before the work-history lookup, so a job that is skipped (plainly not software
+        # work, or a client the rules turn down) does not spend one of the lookups Vollna rate-limits
+        other = relevance.unrelated(row['Job title'], row.get('Skills'), row.get('Job description'))
         if other:
-            history, name, mentions = None, None, 0
             decision, why = rules.SKIP, 'not software work: "%s" and nothing technical' % other
         else:
-            history, name, mentions = extras(row, extract_list)
             decision, why = rules.decide(row['client'])
+        history, name, mentions = None, None, 0
+        if decision != rules.SKIP:
+            history, name, mentions = extras(row, extract_list)
         row['history'] = history
         row['clientName'] = {'name': name, 'mentions': mentions} if name or 'Client name' in extract_list else None
         # skip means skip: nothing is sent about those jobs (send_job refuses them too)

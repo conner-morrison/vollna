@@ -167,7 +167,7 @@ def text_from_html(html, text_selector=None):
     return '\n'.join(line.strip() for line in body.splitlines()).strip()
 
 
-VOLLNA_CATEGORIES = ('Job title', 'Job link', 'Job description', 'Screening Questions')
+VOLLNA_CATEGORIES = ('Job title', 'Job link', 'Job description', 'Screening Questions', 'Skills')
 
 
 def screening_questions(context, html):
@@ -252,6 +252,8 @@ def parse_vollna(html):
         except ValueError:
             context = None
     found['Screening Questions'] = screening_questions(context, html)
+    # the job's skill tags (the rounded chips between the questions and the project info)
+    found['Skills'] = [plain_text(skill) for skill in ((context or {}).get('skills') or [])]
     return found
 
 
@@ -594,7 +596,8 @@ def parse_rows(html):
             # the row's JSON is the only safe source on a feed: the visible "Client's questions" list
             # sits above the NEXT row's marker, so a page search would hand one job another's questions
             'Screening Questions': screening_questions(context, None),
-            'skills': [plain_text(skill) for skill in (context.get('skills') or [])],
+            # the skill tags: the rounded chips between the client's questions and the project info
+            'Skills': [plain_text(skill) for skill in (context.get('skills') or [])],
             'budget': budget,
             'client': parse_client(body),
             'project': parse_project(body),

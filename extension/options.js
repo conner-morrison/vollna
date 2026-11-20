@@ -1,7 +1,7 @@
 // The control panel: what is read and sent, the jobs handled, the server conversations and the
 // profile (project name, Telegram, moving over from the Python version).
 const $ = (id) => document.getElementById(id);
-const ITEMS = ['Job title', 'Job link', 'Job description', 'Screening Questions', 'Project info',
+const ITEMS = ['Job title', 'Job link', 'Job description', 'Screening Questions', 'Skills', 'Project info',
   'Client info', 'Work history', 'Client name'];
 let openThread = null;
 
@@ -224,8 +224,8 @@ showTab(['workplace', 'report', 'profile'].includes(location.hash.slice(1)) ? lo
 async function render() {
   const { settings = {}, jobs = { handled: [] }, watch = {}, link = null, relay = { threads: [] }, alertQueue = [] } =
     await chrome.storage.local.get(['settings', 'jobs', 'watch', 'link', 'relay', 'alertQueue']);
-  renderPicks(Object.assign({ extract: ['Job title', 'Job link', 'Job description', 'Project info', 'Client info'],
-    send: ['Job title', 'Job link', 'Job description'] }, settings));
+  renderPicks(Object.assign({ extract: ['Job title', 'Job link', 'Job description', 'Skills', 'Project info', 'Client info'],
+    send: ['Job title', 'Job link', 'Job description', 'Skills'] }, settings));
   renderHandled(jobs, watch, link);
   renderReport(relay);
   renderProfile(settings, alertQueue);

@@ -560,6 +560,9 @@
         parts.push('Screening Questions:\n' + (questions.length
           ? questions.map((q, n) => `  ${n + 1}. ${q}`).join('\n') : '  (none)'));
       }
+      if (asked.has('Skills')) {
+        parts.push('Skills:\n  ' + ((fields['Skills'] || []).join(', ') || '(none)'));
+      }
       if (asked.has('Client name') && data.clientName) {
         const found = data.clientName;
         parts.push('Client name:\n  ' + (found.name
