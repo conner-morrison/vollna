@@ -193,7 +193,7 @@ def finish_login(name, close_window=False):
                 time.sleep(0.25)
             if proc.poll() is None:
                 proc.kill()
-        subprocess.run(['pkill', '-f', 'user-data-dir=%s' % profile_path(name)], check=False)
+        scrape.kill_profile_chromes(profile_path(name))
         time.sleep(1.5)
     with lock:
         sessions[name] = dict(sessions.get(name, {}), state='ready', proc=None)

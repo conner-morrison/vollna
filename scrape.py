@@ -24,8 +24,11 @@ OUT_DIR = os.path.join(HERE, 'out')
 PAGES_DIR = os.path.join(HERE, 'pages')
 PROFILE_DIR = os.path.join(HERE, 'chrome-profile')
 IS_MAC = sys.platform == 'darwin'
+IS_WINDOWS = sys.platform == 'win32'
 MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 LINUX_CHROMES = ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser')
+WINDOWS_CHROMES = [os.path.join(os.environ.get(base, ''), 'Google', 'Chrome', 'Application', 'chrome.exe')
+                   for base in ('PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA')]
 
 
 def find_chrome():
@@ -36,6 +39,10 @@ def find_chrome():
         return os.environ['CHROME_BIN']
     if IS_MAC:
         return MAC_CHROME
+    if IS_WINDOWS:
+        for path in WINDOWS_CHROMES:
+            if os.path.isfile(path):
+                return path
     for name in LINUX_CHROMES:
         found = shutil.which(name)
         if found:
@@ -50,7 +57,7 @@ if not IS_MAC:
     # not reach. The basic store uses a fixed key, so the login window and the headless snapshot
     # always agree, and no keyring prompt appears.
     COMMON_FLAGS.append('--password-store=basic')
-    if os.geteuid() == 0:
+    if hasattr(os, 'geteuid') and os.geteuid() == 0:
         # in a container: Chrome refuses to run as root with its sandbox on, and the default
         # /dev/shm there is too small for it
         COMMON_FLAGS += ['--no-sandbox', '--disable-dev-shm-usage']
@@ -654,7 +661,14 @@ def snapshot_profile(profile):
         if os.path.exists(source):
             target = os.path.join(snapshot, relative)
             os.makedirs(os.path.dirname(target), exist_ok=True)
-            shutil.copy2(source, target)
+            try:
+                shutil.copy2(source, target)
+            except PermissionError:
+                # Windows Chrome locks its cookie store while a window is open on the profile
+                shutil.rmtree(snapshot, ignore_errors=True)
+                sys.exit('A Chrome window is open on this session and Windows lets no one else read '
+                         'its login while it is. Close that window (or press Done with close) and '
+                         'try again.')
     return snapshot
 
 
@@ -698,12 +712,30 @@ class EmptyRender(SystemExit):
 
 
 def kill_group(process):
+    if IS_WINDOWS:
+        # no process groups here: taskkill /T stops Chrome and the helper processes it started
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(process.pid)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return
     import signal
 
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
+
+
+def kill_profile_chromes(profile):
+    """Stop every Chrome running on this profile, including ones this process did not start."""
+    if not IS_WINDOWS:
+        subprocess.run(['pkill', '-f', 'user-data-dir=%s' % profile], check=False)
+        return
+    script = ("Get-CimInstance Win32_Process -Filter \"name='chrome.exe'\" | "
+              "Where-Object { $_.CommandLine -and $_.CommandLine.Contains('user-data-dir=' + $env:SCRAPER_PROFILE) } | "
+              "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }")
+    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', script],
+                   env=dict(os.environ, SCRAPER_PROFILE=profile),
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def looks_like_login(html, recipe):
