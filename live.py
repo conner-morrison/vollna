@@ -170,7 +170,7 @@ class SocketLink:
                 raise PageGone('Chrome did not open its DevTools port within 30s')
             time.sleep(0.2)
             try:
-                with open(port_file) as handle:
+                with open(port_file, encoding='utf-8') as handle:
                     lines = handle.read().split()
             except OSError:
                 pass

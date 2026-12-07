@@ -27,7 +27,7 @@ def env():
     for path in ENV_FILES:
         if not os.path.exists(path):
             continue
-        for line in open(path):
+        for line in open(path, encoding='utf-8'):
             line = line.strip()
             if line and not line.startswith('#') and '=' in line:
                 key, value = line.split('=', 1)
@@ -43,14 +43,14 @@ def project_name():
 
 def load():
     try:
-        with open(REPORTS_FILE) as handle:
+        with open(REPORTS_FILE, encoding='utf-8') as handle:
             return json.load(handle)
     except (OSError, ValueError):
         return {'threads': [], 'cursor': {}}
 
 
 def save(data):
-    with open(REPORTS_FILE, 'w') as handle:
+    with open(REPORTS_FILE, 'w', encoding='utf-8') as handle:
         json.dump(data, handle, indent=2, ensure_ascii=False)
     events.changed()                      # threads, registration or channels may have moved
 

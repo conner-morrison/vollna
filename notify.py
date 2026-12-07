@@ -33,14 +33,14 @@ sender = None
 
 def saved():
     try:
-        with open(TELEGRAM_FILE) as handle:
+        with open(TELEGRAM_FILE, encoding='utf-8') as handle:
             return json.load(handle)
     except (OSError, ValueError):
         return {}
 
 
 def save(token, chat):
-    with open(TELEGRAM_FILE, 'w') as handle:
+    with open(TELEGRAM_FILE, 'w', encoding='utf-8') as handle:
         json.dump({'token': token, 'chat': chat}, handle, indent=2)
     wake.set()                  # alerts held for want of a token can go now
 
@@ -105,7 +105,7 @@ def post(text, error):
 def load_queue():
     with queue_lock:
         try:
-            with open(QUEUE_FILE) as handle:
+            with open(QUEUE_FILE, encoding='utf-8') as handle:
                 return json.load(handle)
         except (OSError, ValueError):
             return []
@@ -115,7 +115,7 @@ def write_queue(items):
     with queue_lock:
         target = os.path.realpath(QUEUE_FILE)   # on Railway it is a link into the /data volume
         temporary = target + '.tmp'
-        with open(temporary, 'w') as handle:
+        with open(temporary, 'w', encoding='utf-8') as handle:
             json.dump(items, handle, indent=2)
         os.replace(temporary, target)       # never half a file, even if the machine stops mid-write
 

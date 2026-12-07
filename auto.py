@@ -51,7 +51,7 @@ page = None                # the open feed (live.LivePage); only the watcher thr
 
 def load_handled():
     try:
-        with open(HANDLED_FILE) as handle:
+        with open(HANDLED_FILE, encoding='utf-8') as handle:
             saved = json.load(handle)
         state['handled'] = saved.get('handled', [])
         state['seen'] = saved.get('seen', [])
@@ -61,7 +61,7 @@ def load_handled():
 
 
 def save_handled():
-    with open(HANDLED_FILE, 'w') as handle:
+    with open(HANDLED_FILE, 'w', encoding='utf-8') as handle:
         json.dump({'handled': state['handled'][:MAX_HANDLED], 'seen': state['seen'][-500:],
                    'last': state['last']}, handle, indent=2, ensure_ascii=False)
     events.changed()
@@ -326,7 +326,7 @@ def read_feed():
             return html
         close_page()
         if attempt + 1 == LOGIN_RECHECKS or stop_event.wait(LOGIN_RECHECK_WAIT):
-            with open(LOGGED_OUT_FILE, 'w') as handle:
+            with open(LOGGED_OUT_FILE, 'w', encoding='utf-8') as handle:
                 handle.write(html)          # what was seen, for when it is not a real logout
             return html
 

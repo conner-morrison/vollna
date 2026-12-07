@@ -691,7 +691,7 @@ def chrome_dump(url, profile, wait_ms, use_snapshot=False):
     # Chrome's own session, so a timeout can kill its renderer and helper processes too; killing
     # only the main one left them running, and a pile of them slowed every later render
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                               errors='replace', start_new_session=True)
+                               encoding='utf-8', errors='replace', start_new_session=True)
     try:
         html, stderr = process.communicate(timeout=limit)
     except subprocess.TimeoutExpired:
@@ -873,7 +873,7 @@ def main():
 
     recipe = {}
     if args.recipe:
-        with open(args.recipe) as handle:
+        with open(args.recipe, encoding='utf-8') as handle:
             recipe = json.load(handle)
     if args.text:
         recipe['text'] = True
@@ -899,7 +899,7 @@ def main():
             os.makedirs(PAGES_DIR, exist_ok=True)
             path = os.path.join(PAGES_DIR, '%s-%s.html' % (recipe.get('name') or 'page',
                                                            time.strftime('%Y%m%d-%H%M%S')))
-            with open(path, 'w') as handle:
+            with open(path, 'w', encoding='utf-8') as handle:
                 handle.write(html)
             print('rendered HTML: %s' % path)
         result = result_from_html(html, url, recipe)
@@ -924,7 +924,7 @@ def main():
     name = recipe.get('name') or 'page'
     stamp = time.strftime('%Y%m%d-%H%M%S')
     path = os.path.join(OUT_DIR, '%s-%s.json' % (name, stamp))
-    with open(path, 'w') as handle:
+    with open(path, 'w', encoding='utf-8') as handle:
         json.dump(result, handle, indent=2, ensure_ascii=False)
     print('\nsaved: %s' % path)
 

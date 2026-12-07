@@ -51,7 +51,7 @@ def profile_path(name):
 def load_state():
     """Settings that outlive a page reload or a server restart, kept in state.json."""
     try:
-        with open(STATE_FILE) as handle:
+        with open(STATE_FILE, encoding='utf-8') as handle:
             return json.load(handle)
     except (OSError, ValueError):
         return {}
@@ -60,7 +60,7 @@ def load_state():
 def save_state(**changes):
     state = load_state()
     state.update(changes)
-    with open(STATE_FILE, 'w') as handle:
+    with open(STATE_FILE, 'w', encoding='utf-8') as handle:
         json.dump(state, handle, indent=2)
     return state
 
@@ -136,13 +136,13 @@ def keep_session_cookies(profile):
     data = {}
     if os.path.exists(path):
         try:
-            with open(path) as handle:
+            with open(path, encoding='utf-8') as handle:
                 data = json.load(handle)
         except (ValueError, OSError):
             data = {}
     data.setdefault('session', {})['restore_on_startup'] = 1
     data.setdefault('profile', {})['exit_type'] = 'Normal'
-    with open(path, 'w') as handle:
+    with open(path, 'w', encoding='utf-8') as handle:
         json.dump(data, handle)
 
 
@@ -288,7 +288,7 @@ def run_scrape(name, url, selector, wait, extract=None):
     }
     os.makedirs(scrape.OUT_DIR, exist_ok=True)
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    with open(os.path.join(scrape.OUT_DIR, 'ui-%s.json' % stamp), 'w') as handle:
+    with open(os.path.join(scrape.OUT_DIR, 'ui-%s.json' % stamp), 'w', encoding='utf-8') as handle:
         json.dump(payload, handle, indent=2, ensure_ascii=False)
     return payload
 
@@ -320,8 +320,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(b'data: changed\n\n' if now != seen else b': still here\n\n')
                 self.wfile.flush()
                 seen = now
-        except (BrokenPipeError, ConnectionResetError):
-            return                          # the page was closed or reloaded
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return                          # the page was closed or reloaded (Windows: aborted)
 
     def allowed(self):
         """Without UI_PASSWORD everyone is let in; with it, ask the browser for a login first."""
