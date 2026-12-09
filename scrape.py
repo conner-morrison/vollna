@@ -174,7 +174,35 @@ def text_from_html(html, text_selector=None):
     return '\n'.join(line.strip() for line in body.splitlines()).strip()
 
 
-VOLLNA_CATEGORIES = ('Job title', 'Job link', 'Job description', 'Screening Questions', 'Skills')
+VOLLNA_CATEGORIES = ('Job title', 'Job link', 'Job description', 'Screening Questions', 'Skills',
+                     'Attachments')
+
+
+def attachments(html):
+    """The files attached to a job, as [{'name': 'spec.pdf', 'size': '149 KB', 'link': url}], from the last
+    "Attachments (N)" list in html. An empty list when there is none.
+
+    On a feed, a job's details (this list included) sit just above that job's data-project-context
+    marker, so pass the stretch between the previous marker and the job's own.
+    """
+    import html as html_module
+    import re as regex
+
+    blocks = list(regex.finditer(r'>\s*Attachments \((\d+)\)\s*</div>\s*<ul[^>]*>([\s\S]*?)</ul>', html or ''))
+    if not blocks:
+        return []
+    files = []
+    for item in regex.findall(r'<li[^>]*>([\s\S]*?)</li>', blocks[-1].group(2)):
+        name = regex.search(r'<span[^>]*\btruncate\b[^>]*>([\s\S]*?)</span>', item)
+        size = regex.search(r'<span[^>]*>\s*\(([^()<]*)\)\s*</span>', item)
+        if not name:                    # fall back to the link's tooltip: "name - Opens on Upwork..."
+            name = regex.search(r'title="([^"]*?)\s*\S\s*Opens on Upwork', item)
+        # the file's own Upwork download link; it opens for someone signed in to Upwork
+        link = regex.search(r'href="(https://www\.upwork\.com/[^"]+)"', item)
+        if name and plain_text(name.group(1)):
+            files.append({'name': plain_text(name.group(1)), 'size': size.group(1).strip() if size else None,
+                          'link': html_module.unescape(link.group(1)) if link else None})
+    return files
 
 
 def screening_questions(context, html):
@@ -261,6 +289,8 @@ def parse_vollna(html):
     found['Screening Questions'] = screening_questions(context, html)
     # the job's skill tags (the rounded chips between the questions and the project info)
     found['Skills'] = [plain_text(skill) for skill in ((context or {}).get('skills') or [])]
+    # the first job's files: its details, this list included, come before its marker
+    found['Attachments'] = attachments(html[:marker.start()] if marker else html)
     return found
 
 
@@ -605,6 +635,8 @@ def parse_rows(html):
             'Screening Questions': screening_questions(context, None),
             # the skill tags: the rounded chips between the client's questions and the project info
             'Skills': [plain_text(skill) for skill in (context.get('skills') or [])],
+            # the attached files: listed with the job's details, above its own marker
+            'Attachments': attachments(html[start:mark]),
             'budget': budget,
             'client': parse_client(body),
             'project': parse_project(body),

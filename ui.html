@@ -563,6 +563,12 @@
       if (asked.has('Skills')) {
         parts.push('Skills:\n  ' + ((fields['Skills'] || []).join(', ') || '(none)'));
       }
+      if (asked.has('Attachments')) {
+        const files = fields['Attachments'] || [];
+        parts.push(`Attachments (${files.length}):\n` + (files.length
+          ? files.map((f) => `  ${f.name}${f.size ? ` (${f.size})` : ''}${f.link ? `\n    ${f.link}` : ''}`).join('\n')
+          : '  (none)'));
+      }
       if (asked.has('Client name') && data.clientName) {
         const found = data.clientName;
         parts.push('Client name:\n  ' + (found.name

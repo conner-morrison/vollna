@@ -118,6 +118,13 @@ def job_text(row, decision, why, send_list):
                                                  or ['  (none)'])
     if 'Skills' in send_list:
         block += ['', 'Skills: %s' % (', '.join(row.get('Skills') or []) or '(none)')]
+    files = row.get('Attachments') or []
+    if 'Attachments' in send_list and files:       # only for a job that has files
+        block += ['', 'Attachments (%d):' % len(files)]
+        for f in files:
+            block.append('  %s%s' % (f['name'], ' (%s)' % f['size'] if f.get('size') else ''))
+            if f.get('link'):
+                block.append('    %s' % f['link'])
     for item, key, fields in (('Project info', 'project', scrape.PROJECT_CATEGORIES),
                               ('Client info', 'client', scrape.CLIENT_CATEGORIES)):
         if item in send_list:
